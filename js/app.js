@@ -3,6 +3,7 @@
 
   // ---------------------------------------------------------------- state
   const KEY = 'siren-spin-v1';
+  const HISTORY_KEY = 'siren-spin-history';   // sessionStorage: gone once the tab is closed
   const MAX_ITEMS = 80;
   const PALETTE = [
     { bg: '#0b2a45', fg: '#ffffff' },
@@ -19,7 +20,6 @@
     items: ['Merch SIREN', 'Voucher kopi', 'Stiker', 'Tumbler', 'Snack', 'Motor'].map((name) => ({
       id: uid(), name, never: name === 'Motor', out: false,
     })),
-    history: [],
   });
 
   function uid() { return Math.random().toString(36).slice(2, 10); }
@@ -37,7 +37,6 @@
         items: s.items.filter((i) => i && typeof i.name === 'string').map((i) => ({
           id: i.id || uid(), name: i.name.slice(0, 40), never: Boolean(i.never), out: Boolean(i.out),
         })),
-        history: Array.isArray(s.history) ? s.history.slice(0, 100) : [],
       };
     } catch (e) {
       return SAMPLE();
@@ -46,8 +45,19 @@
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* private mode: keep in memory */ }
   }
+  function loadHistory() {
+    try {
+      const h = JSON.parse(sessionStorage.getItem(HISTORY_KEY) || '[]');
+      return Array.isArray(h) ? h.slice(0, 100) : [];
+    } catch (e) { return []; }
+  }
+  function saveHistory() {
+    try { sessionStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e) { /* keep in memory */ }
+  }
 
   let state = load();
+  let history = loadHistory();
+  save();   // drops a history left in localStorage by the first version
   const onWheel = () => state.items.filter((i) => !i.out);
   const pickable = () => onWheel().filter((i) => !i.never);
 
@@ -127,10 +137,10 @@
       const arcRoom = 2 * r * 0.62 * Math.sin(Math.min(seg, Math.PI) / 2);
       const size = Math.min(fontSize, arcRoom * 0.55);
       const label = fitText(item.name, r * 0.66, size);
-      // Slices on the left half get their text turned round so it never reads upside down.
-      const left = Math.cos(mid) < -1e-6;
-      if (left) { ctx.rotate(Math.PI); ctx.textAlign = 'left'; ctx.fillText(label, -r * 0.88, 0); }
-      else { ctx.textAlign = 'right'; ctx.fillText(label, r * 0.88, 0); }
+      // Every label runs the same way, from the hub out to the rim, so the wheel
+      // stays consistent at any angle it stops at.
+      ctx.textAlign = 'right';
+      ctx.fillText(label, r * 0.88, 0);
       ctx.restore();
     });
 
@@ -216,9 +226,9 @@
   function finish(winner) {
     rotation = mod(rotation, TAU);
     applyRotation();
-    state.history.unshift({ name: winner.name, at: Date.now() });
-    state.history = state.history.slice(0, 100);
-    save();
+    history.unshift({ name: winner.name, at: Date.now() });
+    history = history.slice(0, 100);
+    saveHistory();
     renderSide(true);
     $('resultName').textContent = winner.name;
     $('resultNote').textContent = state.removeAfter ? 'Pilihan ini akan dihapus dari roda.' : '';
@@ -276,20 +286,20 @@
   function renderSide(fresh) {
     const list = $('history');
     list.innerHTML = '';
-    state.history.forEach((h, i) => {
+    history.forEach((h, i) => {
       const li = document.createElement('li');
       if (fresh && i === 0) li.className = 'new';
-      const n = document.createElement('span'); n.className = 'n'; n.textContent = String(state.history.length - i);
+      const n = document.createElement('span'); n.className = 'n'; n.textContent = String(history.length - i);
       const name = document.createElement('span'); name.textContent = h.name;
       const t = document.createElement('span'); t.className = 't';
       t.textContent = new Date(h.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
       li.append(n, name, t);
       list.append(li);
     });
-    $('historyEmpty').hidden = state.history.length > 0;
-    $('clearHistory').hidden = state.history.length === 0;
+    $('historyEmpty').hidden = history.length > 0;
+    $('clearHistory').hidden = history.length === 0;
     const last = $('lastResult');
-    if (state.history.length) { last.textContent = state.history[0].name; last.classList.remove('muted'); }
+    if (history.length) { last.textContent = history[0].name; last.classList.remove('muted'); }
     else { last.textContent = 'Belum ada'; last.classList.add('muted'); }
   }
 
@@ -395,7 +405,7 @@
   spinBtn.addEventListener('click', spin);
   $('resultOk').addEventListener('click', closeResult);
   $('resultModal').addEventListener('click', (e) => { if (e.target === $('resultModal')) closeResult(); });
-  $('clearHistory').addEventListener('click', () => { state.history = []; save(); renderSide(false); });
+  $('clearHistory').addEventListener('click', () => { history = []; saveHistory(); renderSide(false); });
 
   $('addForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -423,8 +433,47 @@
     }
     clearTimeout(b.timer);
     b.dataset.armed = ''; b.textContent = 'Reset ke contoh awal';
-    state = SAMPLE(); save(); renderSettings(); toast('Kembali ke contoh awal');
+    state = SAMPLE(); save(); history = []; saveHistory(); renderSettings(); toast('Kembali ke contoh awal');
   });
+
+  // ---------------------------------------------------------------- display mode
+  // Full screen, no menu and no way into Pengaturan until the operator leaves it.
+  const exitBtn = $('exitDisplay');
+  let usedFullscreen = false, exitTimer;
+  const inDisplay = () => document.body.classList.contains('display');
+  function flashExit() {
+    if (!inDisplay()) return;
+    exitBtn.classList.add('show');
+    clearTimeout(exitTimer);
+    exitTimer = setTimeout(() => exitBtn.classList.remove('show'), 2500);
+  }
+  function enterDisplay() {
+    if (location.hash === '#pengaturan') location.hash = '#spin';
+    document.body.classList.add('display');
+    usedFullscreen = false;
+    const el = document.documentElement;
+    try {
+      const p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen && el.webkitRequestFullscreen());
+      if (p && p.then) p.then(() => { usedFullscreen = true; }).catch(() => {});
+    } catch (e) { /* no full screen here: the layout still hides the menu */ }
+    requestAnimationFrame(drawWheel);
+    flashExit();
+  }
+  function exitDisplay() {
+    document.body.classList.remove('display');
+    exitBtn.classList.remove('show');
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fs) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ignore */ } }
+    requestAnimationFrame(drawWheel);
+  }
+  $('displayBtn').addEventListener('click', enterDisplay);
+  exitBtn.addEventListener('click', exitDisplay);
+  ['mousemove', 'touchstart'].forEach((ev) => document.addEventListener(ev, flashExit, { passive: true }));
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => {
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fs && usedFullscreen && inDisplay()) exitDisplay();   // Esc ends full screen: leave display mode too
+    else requestAnimationFrame(drawWheel);
+  }));
 
   document.addEventListener('keydown', (e) => {
     if (!$('resultModal').hidden && (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ')) {
@@ -432,6 +481,8 @@
     }
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
     if (e.key === ' ' && !typing && current === 'spin') { e.preventDefault(); spin(); }
+    if ((e.key === 'f' || e.key === 'F') && !typing && current === 'spin' && !spinning && !inDisplay()) enterDisplay();
+    if (e.key === 'Escape' && inDisplay()) exitDisplay();
   });
 
   let resizeTimer;
@@ -441,7 +492,7 @@
   let current = 'spin';
   function route() {
     const want = location.hash === '#pengaturan' ? 'pengaturan' : 'spin';
-    if (spinning && want !== 'spin') { location.hash = '#spin'; return; }
+    if ((spinning || inDisplay()) && want !== 'spin') { location.hash = '#spin'; return; }
     current = want;
     $('view-spin').hidden = want !== 'spin';
     $('view-pengaturan').hidden = want !== 'pengaturan';

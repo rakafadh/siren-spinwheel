@@ -13,11 +13,22 @@
       <img src="assets/siren-logo.svg" alt="SIREN" width="92" height="47" />
       <span class="brand-tag">Spin</span>
     </a>
-    <nav class="tabs" aria-label="Menu">
-      <a href="#spin" data-tab="spin">Spin</a>
-      <a href="#pengaturan" data-tab="pengaturan">Pengaturan</a>
-    </nav>
+    <div class="top-right">
+      <button id="displayBtn" class="display-btn" type="button" title="Mode tampilan (F)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+        <span>Mode tampilan</span>
+      </button>
+      <nav class="tabs" aria-label="Menu">
+        <a href="#spin" data-tab="spin">Spin</a>
+        <a href="#pengaturan" data-tab="pengaturan">Pengaturan</a>
+      </nav>
+    </div>
   </header>
+  <img class="display-logo" src="assets/siren-logo.svg" alt="SIREN" width="92" height="47" />
+  <button id="exitDisplay" class="exit-display" type="button" aria-label="Keluar dari mode tampilan">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+    <span>Keluar</span>
+  </button>
 
   <main>
     <!-- ============================================================ SPIN -->
@@ -41,7 +52,7 @@
           <div class="card">
             <div class="card-head">
               <h2>Riwayat</h2>
-              <button id="clearHistory" class="link-btn" type="button">Hapus</button>
+              <button id="clearHistory" class="link-btn hide-in-display" type="button">Hapus</button>
             </div>
             <ol id="history" class="history"></ol>
             <p id="historyEmpty" class="muted small">Hasil spin akan tampil di sini.</p>

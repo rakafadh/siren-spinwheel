@@ -5,12 +5,13 @@ Roda putar sederhana bertema SIREN. Situs statis (HTML, CSS, JavaScript) tanpa b
 ## Fitur
 
 - **Spin:** roda beranimasi halus dengan bunyi klik, hasil di pop-up, dan riwayat hasil.
+- **Mode tampilan:** layar penuh tanpa menu dan tanpa akses ke Pengaturan, untuk ditayangkan ke layar besar. Keluar dengan Esc atau tombol Keluar yang muncul saat mouse digerakkan. Pintasan: tombol F.
 - **Pengaturan:**
   - isi dan ubah pilihan (bisa tempel banyak baris sekaligus);
   - judul roda;
   - opsi hapus pilihan setelah terpilih (bisa dikembalikan);
   - tanda **Tidak pernah terpilih** untuk pilihan yang tetap tampil di roda tapi selalu dilewati.
-- **Penyimpanan:** data tersimpan di browser (localStorage), jadi tetap ada setelah halaman dimuat ulang.
+- **Penyimpanan:** pilihan dan aturan tersimpan di browser (localStorage). Riwayat spin hanya berlaku untuk satu sesi: tetap ada saat halaman dimuat ulang, dan hilang saat tab atau browser ditutup.
 
 ## Menjalankan
 
