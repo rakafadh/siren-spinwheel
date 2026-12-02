@@ -5,6 +5,9 @@
   const KEY = 'siren-spin-v1';
   const HISTORY_KEY = 'siren-spin-history';   // sessionStorage: gone once the tab is closed
   const MAX_ITEMS = 80;
+  // Chance of each item relative to a normal one. "never" stays on the wheel but is never drawn.
+  const WEIGHT = { normal: 1, rare: 0.1, never: 0 };
+  const CHANCES = [['normal', 'Normal'], ['rare', 'Langka'], ['never', 'Tidak pernah']];
   const PALETTE = [
     { bg: '#0b2a45', fg: '#ffffff' },
     { bg: '#22c7dd', fg: '#0b2a45' },
@@ -18,7 +21,7 @@
     removeAfter: false,
     sound: true,
     items: ['Merch SIREN', 'Voucher kopi', 'Stiker', 'Tumbler', 'Snack', 'Motor'].map((name) => ({
-      id: uid(), name, never: name === 'Motor', out: false,
+      id: uid(), name, chance: name === 'Motor' ? 'never' : name === 'Tumbler' ? 'rare' : 'normal', out: false,
     })),
   });
 
@@ -35,7 +38,9 @@
         removeAfter: Boolean(s.removeAfter),
         sound: s.sound !== false,
         items: s.items.filter((i) => i && typeof i.name === 'string').map((i) => ({
-          id: i.id || uid(), name: i.name.slice(0, 40), never: Boolean(i.never), out: Boolean(i.out),
+          id: i.id || uid(), name: i.name.slice(0, 40), out: Boolean(i.out),
+          // first version stored a never: true/false flag
+          chance: WEIGHT[i.chance] !== undefined ? i.chance : (i.never ? 'never' : 'normal'),
         })),
       };
     } catch (e) {
@@ -59,7 +64,18 @@
   let history = loadHistory();
   save();   // drops a history left in localStorage by the first version
   const onWheel = () => state.items.filter((i) => !i.out);
-  const pickable = () => onWheel().filter((i) => !i.never);
+  const pickable = () => onWheel().filter((i) => WEIGHT[i.chance] > 0);
+  function drawWinner(pool) {
+    const total = pool.reduce((t, i) => t + WEIGHT[i.chance], 0);
+    let x = Math.random() * total;
+    for (const i of pool) { x -= WEIGHT[i.chance]; if (x < 0) return i; }
+    return pool[pool.length - 1];
+  }
+  function chanceOf(item) {
+    if (item.out) return null;
+    const total = pickable().reduce((t, i) => t + WEIGHT[i.chance], 0);
+    return total ? (WEIGHT[item.chance] / total) * 100 : 0;
+  }
 
   // ---------------------------------------------------------------- dom
   const $ = (id) => document.getElementById(id);
@@ -193,7 +209,7 @@
     if (!pool.length) { toast('Tidak ada pilihan yang bisa terpilih. Cek Pengaturan.'); return; }
     unlockAudio();
 
-    const winner = pool[Math.floor(Math.random() * pool.length)];
+    const winner = drawWinner(pool);
     const k = items.indexOf(winner), n = items.length, seg = TAU / n;
     const u = 0.15 + Math.random() * 0.7;                 // land inside the slice, away from its edges
     const target = -(k + u) * seg;
@@ -353,18 +369,30 @@
         const out = document.createElement('span'); out.className = 'tag out'; out.textContent = 'Sudah terpilih';
         tags.append(out);
       } else {
-        const lab = document.createElement('label'); lab.className = 'tag';
-        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = item.never;
-        cb.addEventListener('change', () => {
-          if (cb.checked && pickable().length === 1 && pickable()[0] === item) {
-            cb.checked = false;
-            toast('Minimal satu pilihan harus bisa terpilih.');
-            return;
-          }
-          item.never = cb.checked; save();
+        const pct = document.createElement('span');
+        pct.className = 'pct' + (item.chance === 'rare' ? ' rare' : '');
+        const p = chanceOf(item);
+        pct.textContent = p === 0 ? '0%' : p < 10 ? `${p.toFixed(1).replace('.', ',')}%` : `${Math.round(p)}%`;
+        pct.title = 'Peluang terpilih saat ini';
+        const seg = document.createElement('div');
+        seg.className = 'seg'; seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', `Peluang ${item.name}`);
+        CHANCES.forEach(([value, text]) => {
+          const lab = document.createElement('label');
+          lab.className = `seg-opt seg-${value}`;
+          const rb = document.createElement('input');
+          rb.type = 'radio'; rb.name = `chance-${item.id}`; rb.value = value; rb.checked = item.chance === value;
+          rb.addEventListener('change', () => {
+            if (value === 'never' && pickable().length === 1 && pickable()[0] === item) {
+              toast('Minimal satu pilihan harus bisa terpilih.');
+              renderSettings();
+              return;
+            }
+            item.chance = value; save(); renderSettings();
+          });
+          lab.append(rb, document.createTextNode(text));
+          seg.append(lab);
         });
-        lab.append(cb, document.createTextNode('Tidak pernah terpilih'));
-        tags.append(lab);
+        tags.append(pct, seg);
       }
 
       const btn = document.createElement('button');
@@ -396,7 +424,7 @@
     if (!clean.length) return;
     const room = MAX_ITEMS - state.items.length;
     if (room <= 0) { toast(`Maksimal ${MAX_ITEMS} pilihan.`); return; }
-    clean.slice(0, room).forEach((name) => state.items.push({ id: uid(), name, never: false, out: false }));
+    clean.slice(0, room).forEach((name) => state.items.push({ id: uid(), name, chance: 'normal', out: false }));
     save(); renderSettings();
     toast(clean.length > room ? `Ditambahkan ${room}, batas ${MAX_ITEMS} pilihan.` : clean.length > 1 ? `${clean.length} pilihan ditambahkan` : 'Ditambahkan');
   }

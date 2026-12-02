@@ -10,7 +10,7 @@ Roda putar sederhana bertema SIREN. Situs statis (HTML, CSS, JavaScript) tanpa b
   - isi dan ubah pilihan (bisa tempel banyak baris sekaligus);
   - judul roda;
   - opsi hapus pilihan setelah terpilih (bisa dikembalikan);
-  - tanda **Tidak pernah terpilih** untuk pilihan yang tetap tampil di roda tapi selalu dilewati.
+  - peluang tiap pilihan: **Normal**, **Langka** (10× lebih jarang, tetap bisa keluar), atau **Tidak pernah** (tampil di roda tapi selalu dilewati), lengkap dengan persentase peluangnya.
 - **Penyimpanan:** pilihan dan aturan tersimpan di browser (localStorage). Riwayat spin hanya berlaku untuk satu sesi: tetap ada saat halaman dimuat ulang, dan hilang saat tab atau browser ditutup.
 
 ## Menjalankan
